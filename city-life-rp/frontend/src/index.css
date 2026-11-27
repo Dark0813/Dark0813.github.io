@@ -1,0 +1,116 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #05070b;
+}
+
+body {
+  font-family: 'Inter', 'Noto Sans KR', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+canvas {
+  display: block;
+  outline: none;
+}
+
+@layer components {
+  .panel {
+    @apply rounded-xl border border-white/10 bg-ink-800/90 shadow-hud backdrop-blur-md;
+  }
+  .panel-header {
+    @apply flex items-center justify-between border-b border-white/10 px-4 py-3;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-brand-400/60 hover:bg-brand-500/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply border-transparent bg-brand-500 text-ink-900 hover:bg-brand-400 hover:text-ink-900;
+  }
+  .btn-danger {
+    @apply border-transparent bg-danger/90 text-white hover:bg-danger;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-slate-400 hover:text-white;
+  }
+  .input {
+    @apply w-full rounded-lg border border-white/10 bg-ink-900/80 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-brand-400/70 focus:ring-2 focus:ring-brand-500/20;
+  }
+  .label {
+    @apply mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300;
+  }
+  .stat-value {
+    @apply font-display text-2xl font-semibold tabular-nums text-white;
+  }
+  .hud-panel {
+    @apply rounded-2xl border border-white/10 bg-ink-900/70 px-4 py-3 shadow-hud backdrop-blur-md;
+  }
+  .nav-item {
+    @apply flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-400 transition hover:bg-white/5 hover:text-white;
+  }
+  .nav-item-active {
+    @apply bg-brand-500/15 text-white shadow-[inset_2px_0_0_0_#2aa8f2];
+  }
+}
+
+@layer utilities {
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  }
+  .scroll-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.3);
+    border-radius: 9999px;
+  }
+  .text-shadow-hud {
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/*
+ * The HUD typography widens Latin labels with tracking utilities. Hangul syllables are
+ * already square, so the same tracking makes Korean copy read as "롤 플 레 이". Neutralise
+ * it for Korean only; Latin brand marks keep their own spacing because they are not
+ * wrapped in a tracking class on the Korean-language screens.
+ */
+html[lang='ko'] .tracking-tight,
+html[lang='ko'] .tracking-wide,
+html[lang='ko'] .tracking-wider,
+html[lang='ko'] .tracking-widest,
+html[lang='ko'] [class*='tracking-['] {
+  letter-spacing: 0;
+}
+
+.game-crosshair {
+  cursor: crosshair;
+}
+
+@keyframes rainDrop {
+  0% {
+    transform: translateY(-20%);
+  }
+  100% {
+    transform: translateY(20%);
+  }
+}

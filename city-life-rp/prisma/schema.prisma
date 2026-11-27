@@ -1,0 +1,681 @@
+// CITY LIFE RP ONLINE - PostgreSQL schema
+// All persistent game data lives here. Server-side code is the only writer.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------
+
+enum UserRole {
+  PLAYER
+  SUPPORT
+  MODERATOR
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAW
+  TRANSFER_OUT
+  TRANSFER_IN
+  SALARY
+  MISSION_REWARD
+  PURCHASE
+  SALE
+  LOAN_DISBURSE
+  LOAN_REPAY
+  ADMIN_ADJUST
+}
+
+enum PropertyType {
+  STUDIO
+  APARTMENT
+  LUXURY_APARTMENT
+  HOUSE
+  PENTHOUSE
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  REJECTED
+}
+
+enum ServerStatus {
+  ONLINE
+  MAINTENANCE
+  OFFLINE
+}
+
+enum AnnouncementLevel {
+  INFO
+  URGENT
+  MAINTENANCE
+}
+
+enum FriendStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
+
+enum MissionStatus {
+  ACTIVE
+  COMPLETED
+  FAILED
+  ABANDONED
+}
+
+enum TradeStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+enum BanType {
+  TEMPORARY
+  PERMANENT
+}
+
+// ---------------------------------------------------------------
+// Identity & auth
+// ---------------------------------------------------------------
+
+model User {
+  id               String     @id @default(uuid())
+  email            String     @unique
+  passwordHash     String
+  nickname         String     @unique
+  role             UserRole   @default(PLAYER)
+  status           UserStatus @default(ACTIVE)
+  emailVerified    Boolean    @default(false)
+  emailVerifyToken String?
+  resetToken       String?
+  resetTokenExpiry DateTime?
+  adminNote        String?
+  lastLoginAt      DateTime?
+  lastIp           String?
+  banReason        String?
+  banExpiresAt     DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  account             Account?
+  sessions            Session[]
+  bansReceived        Ban[]               @relation("BannedUser")
+  bansIssued          Ban[]               @relation("IssuingAdmin")
+  reportsFiled        Report[]            @relation("ReporterUser")
+  reportsHandled      Report[]            @relation("HandlingAdmin")
+  auditLogs           AdminAuditLog[]
+  announcements       Announcement[]
+  createdServers      GameServer[]
+
+  @@index([role])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Account {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  cash            Int      @default(1500)
+  level           Int      @default(1)
+  xp              Int      @default(0)
+  playtimeSeconds Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character   Character?
+  bankAccount BankAccount?
+
+  @@index([cash])
+}
+
+model Session {
+  id           String    @id @default(uuid())
+  userId       String
+  tokenHash    String    @unique
+  userAgent    String?
+  ip           String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------
+// Character & stats
+// ---------------------------------------------------------------
+
+model Character {
+  id            String   @id @default(uuid())
+  accountId     String   @unique
+  name          String
+  appearance    Json
+  positionX     Float    @default(0)
+  positionY     Float    @default(0)
+  positionZ     Float    @default(-200)
+  rotationY     Float    @default(0)
+  health        Int      @default(100)
+  lastServerId  String?
+  playtimeTotal Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  account       Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  stats         PlayerStats?
+  jobAssignment JobAssignment?
+  vehicles      Vehicle[]          @relation("VehicleOwner")
+  properties    Property[]         @relation("PropertyOwner")
+  inventory     InventoryItem[]
+  missions      Mission[]
+  friendsSent   Friend[]           @relation("FriendRequester")
+  friendsRecv   Friend[]           @relation("FriendAddressee")
+  partyLed      Party[]            @relation("PartyLeader")
+  partyMembers  PartyMember[]
+  messagesSent  Message[]          @relation("MessageSender")
+  messagesRecv  Message[]          @relation("MessageRecipient")
+  reportsFiled  Report[]           @relation("ReporterCharacter")
+  reportsTarget Report[]           @relation("ReportedCharacter")
+  tradesOut     TradeOffer[]       @relation("TradeFrom")
+  tradesIn      TradeOffer[]       @relation("TradeTo")
+  chatMessages  ChatMessage[]
+  vehicleOwned  VehicleOwnership[]
+  propertyOwned PropertyOwnership[]
+
+  @@index([name])
+  @@index([lastServerId])
+}
+
+model PlayerStats {
+  id               String   @id @default(uuid())
+  characterId      String   @unique
+  distanceWalked   Float    @default(0)
+  distanceDriven   Float    @default(0)
+  missionsCompleted Int     @default(0)
+  moneyEarned      Int      @default(0)
+  moneySpent       Int      @default(0)
+  vehiclesOwned    Int      @default(0)
+  propertiesOwned  Int      @default(0)
+  updatedAt        DateTime @updatedAt
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------
+// Economy
+// ---------------------------------------------------------------
+
+model BankAccount {
+  id            String    @id @default(uuid())
+  accountId     String    @unique
+  balance       Int       @default(2500)
+  loanPrincipal Int       @default(0)
+  loanRemaining Int       @default(0)
+  interestRate  Float     @default(0.05)
+  loanDueAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+model Transaction {
+  id                String          @id @default(uuid())
+  accountId         String
+  characterId       String?
+  type              TransactionType
+  amount            Int
+  balanceBefore     Int
+  balanceAfter      Int
+  currency          String          @default("BANK")
+  memo              String?
+  relatedAccountId  String?
+  adminUserId       String?
+  createdAt         DateTime        @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([type])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------
+// Vehicles
+// ---------------------------------------------------------------
+
+model VehicleModel {
+  key          String   @id
+  name         String
+  category     String
+  price        Int
+  topSpeed     Float
+  acceleration Float
+  handling     Float
+  seats        Int      @default(4)
+  description  String
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  vehicles Vehicle[]
+}
+
+model Vehicle {
+  id             String   @id @default(uuid())
+  modelKey       String
+  plate          String   @unique
+  color          String   @default("#c0392b")
+  ownerId        String?
+  condition      Int      @default(100)
+  fuel           Int      @default(100)
+  locked         Boolean  @default(true)
+  forSale        Boolean  @default(false)
+  price          Int      @default(0)
+  positionX      Float    @default(0)
+  positionZ      Float    @default(0)
+  rotationY      Float    @default(0)
+  lastServerId   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  model    VehicleModel       @relation(fields: [modelKey], references: [key])
+  owner    Character?         @relation("VehicleOwner", fields: [ownerId], references: [id])
+  history  VehicleOwnership[]
+
+  @@index([ownerId])
+}
+
+model VehicleOwnership {
+  id          String    @id @default(uuid())
+  vehicleId   String
+  characterId String
+  price       Int
+  acquiredAt  DateTime  @default(now())
+  releasedAt  DateTime?
+
+  vehicle   Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id])
+
+  @@index([characterId])
+}
+
+// ---------------------------------------------------------------
+// Property
+// ---------------------------------------------------------------
+
+model Property {
+  id           String       @id @default(uuid())
+  key          String       @unique
+  name         String
+  type         PropertyType
+  district     String
+  description  String
+  price        Int
+  rentPrice    Int
+  interiorKey  String
+  positionX    Float
+  positionZ    Float
+  rotationY    Float        @default(0)
+  forSale      Boolean      @default(true)
+  forRent      Boolean      @default(false)
+  ownerId      String?
+  rentedUntil  DateTime?
+  storageSlots Int          @default(20)
+  createdAt    DateTime     @default(now())
+
+  owner   Character?          @relation("PropertyOwner", fields: [ownerId], references: [id])
+  history PropertyOwnership[]
+
+  @@index([ownerId])
+}
+
+model PropertyOwnership {
+  id          String    @id @default(uuid())
+  propertyId  String
+  characterId String
+  price       Int
+  acquiredAt  DateTime  @default(now())
+  releasedAt  DateTime?
+
+  property  Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id])
+
+  @@index([characterId])
+}
+
+// ---------------------------------------------------------------
+// Inventory & items
+// ---------------------------------------------------------------
+
+model Item {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  name        String
+  category    String
+  price       Int
+  description String
+  stackable   Boolean  @default(true)
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  inventory InventoryItem[]
+}
+
+model InventoryItem {
+  id          String   @id @default(uuid())
+  characterId String
+  itemKey     String
+  container   String   @default("PERSON")
+  quantity    Int      @default(1)
+  updatedAt   DateTime @updatedAt
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  item      Item      @relation(fields: [itemKey], references: [key])
+
+  @@unique([characterId, container, itemKey])
+  @@index([characterId])
+}
+
+model TradeOffer {
+  id              String      @id @default(uuid())
+  fromCharacterId String
+  toCharacterId   String
+  itemKey         String
+  quantity        Int
+  price           Int         @default(0)
+  status          TradeStatus @default(PENDING)
+  createdAt       DateTime    @default(now())
+  resolvedAt      DateTime?
+
+  fromCharacter Character @relation("TradeFrom", fields: [fromCharacterId], references: [id], onDelete: Cascade)
+  toCharacter   Character @relation("TradeTo", fields: [toCharacterId], references: [id], onDelete: Cascade)
+
+  @@index([toCharacterId, status])
+}
+
+// ---------------------------------------------------------------
+// Jobs & missions
+// ---------------------------------------------------------------
+
+model Job {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  name        String
+  category    String
+  description String
+  basePay     Int
+  maxSlots    Int      @default(10)
+  missionType String
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  assignments JobAssignment[]
+  missions    Mission[]
+}
+
+model JobAssignment {
+  id          String   @id @default(uuid())
+  characterId String   @unique
+  jobId       String
+  rank        String   @default("TRAINEE")
+  hiredAt     DateTime @default(now())
+  shiftsDone  Int      @default(0)
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  job       Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+model Mission {
+  id          String        @id @default(uuid())
+  characterId String
+  jobKey      String
+  type        String
+  stage       Int           @default(0)
+  label       String
+  originX     Float
+  originZ     Float
+  destX       Float
+  destZ       Float
+  reward      Int
+  status      MissionStatus @default(ACTIVE)
+  startedAt   DateTime      @default(now())
+  expiresAt   DateTime
+  completedAt DateTime?
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  job       Job       @relation(fields: [jobKey], references: [key])
+
+  @@index([characterId, status])
+}
+
+// ---------------------------------------------------------------
+// Social
+// ---------------------------------------------------------------
+
+model Friend {
+  id          String       @id @default(uuid())
+  requesterId String
+  addresseeId String
+  status      FriendStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  respondedAt DateTime?
+
+  requester Character @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee Character @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+}
+
+model Party {
+  id              String   @id @default(uuid())
+  name            String
+  leaderId        String
+  maxMembers      Int      @default(6)
+  createdAt       DateTime @default(now())
+
+  leader  Character     @relation("PartyLeader", fields: [leaderId], references: [id], onDelete: Cascade)
+  members PartyMember[]
+
+  @@index([leaderId])
+}
+
+model PartyMember {
+  id          String   @id @default(uuid())
+  partyId     String
+  characterId String   @unique
+  joinedAt    DateTime @default(now())
+
+  party     Party     @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([partyId])
+}
+
+model Message {
+  id                String    @id @default(uuid())
+  senderCharacterId String
+  recipientCharacterId String
+  body              String
+  readAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  sender    Character @relation("MessageSender", fields: [senderCharacterId], references: [id], onDelete: Cascade)
+  recipient Character @relation("MessageRecipient", fields: [recipientCharacterId], references: [id], onDelete: Cascade)
+
+  @@index([recipientCharacterId, createdAt])
+}
+
+model ChatMessage {
+  id          String   @id @default(uuid())
+  serverId    String
+  characterId String?
+  name        String
+  channel     String   @default("GLOBAL")
+  body        String
+  createdAt   DateTime @default(now())
+
+  character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+
+  @@index([serverId, createdAt])
+}
+
+// ---------------------------------------------------------------
+// Moderation
+// ---------------------------------------------------------------
+
+model Report {
+  id                  String       @id @default(uuid())
+  reporterUserId      String?
+  reporterCharacterId String?
+  targetCharacterId   String?
+  targetName          String
+  category            String
+  reason              String
+  chatLog             String?
+  status              ReportStatus @default(OPEN)
+  handledByUserId     String?
+  resolution          String?
+  createdAt           DateTime     @default(now())
+  resolvedAt          DateTime?
+
+  reporterUser  User?      @relation("ReporterUser", fields: [reporterUserId], references: [id], onDelete: SetNull)
+  reporterChar  Character? @relation("ReporterCharacter", fields: [reporterCharacterId], references: [id], onDelete: SetNull)
+  targetChar    Character? @relation("ReportedCharacter", fields: [targetCharacterId], references: [id], onDelete: SetNull)
+  handledByUser User?      @relation("HandlingAdmin", fields: [handledByUserId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Ban {
+  id              String   @id @default(uuid())
+  userId          String
+  adminUserId     String
+  type            BanType
+  reason          String
+  expiresAt       DateTime?
+  liftedAt        DateTime?
+  liftedByUserId  String?
+  createdAt       DateTime @default(now())
+
+  user       User @relation("BannedUser", fields: [userId], references: [id], onDelete: Cascade)
+  adminUser  User @relation("IssuingAdmin", fields: [adminUserId], references: [id])
+
+  @@index([userId])
+}
+
+model Announcement {
+  id            String            @id @default(uuid())
+  title         String
+  body          String
+  level         AnnouncementLevel @default(INFO)
+  active        Boolean           @default(true)
+  createdByUserId String
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  createdBy User @relation(fields: [createdByUserId], references: [id])
+
+  @@index([active])
+}
+
+// ---------------------------------------------------------------
+// Servers, settings, administration
+// ---------------------------------------------------------------
+
+model GameServer {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  region      String       @default("EU")
+  description String       @default("")
+  maxPlayers  Int          @default(30)
+  status      ServerStatus @default(ONLINE)
+  motd        String?
+  isPublic    Boolean      @default(true)
+  createdByUserId String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  createdBy User? @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+}
+
+model ServerEvent {
+  id        String   @id @default(uuid())
+  serverId  String?
+  level     String   @default("INFO")
+  message   String
+  data      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model AdminPermission {
+  id      String    @id @default(uuid())
+  role    UserRole
+  action  String
+  allowed Boolean   @default(false)
+
+  @@unique([role, action])
+}
+
+model AdminAuditLog {
+  id          String   @id @default(uuid())
+  adminUserId String
+  adminRole   UserRole
+  action      String
+  targetType  String?
+  targetId    String?
+  payload     Json?
+  reason      String?
+  success     Boolean  @default(true)
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  adminUser User @relation(fields: [adminUserId], references: [id])
+
+  @@index([adminUserId, createdAt])
+  @@index([action])
+}
+
+model GameSettings {
+  id                  Int     @id @default(1)
+  maxPlayersDefault   Int     @default(30)
+  startingCash        Int     @default(1500)
+  startingBank        Int     @default(2500)
+  baseSalaryMultiplier Float  @default(1)
+  registrationOpen    Boolean @default(true)
+  maintenanceMode     Boolean @default(false)
+  economyEnabled      Boolean @default(true)
+  pvpEnabled          Boolean @default(true)
+  taxRate             Float   @default(0.02)
+  eventBanner         String?
+  updatedAt           DateTime @updatedAt
+}
