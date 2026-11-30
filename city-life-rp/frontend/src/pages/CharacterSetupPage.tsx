@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Canvas } from '@react-three/fiber';
 import type { Appearance } from '@city/shared';
 import { useAuth } from '../stores/authStore';
 import { api } from '../services/api';
@@ -86,10 +87,26 @@ export default function CharacterSetupPage() {
             </button>
           </form>
 
-          <div className="flex items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-ink-700 to-ink-900">
-            <div className="scale-[2.2]">
-              <CharacterMesh appearance={look} animation="idle" />
-            </div>
+          <div className="h-64 overflow-hidden rounded-xl border border-white/10 bg-gradient-to-b from-ink-700 to-ink-900">
+            {/* CharacterMesh uses R3F hooks, so it must render inside a Canvas. */}
+            <Canvas
+              shadows
+              dpr={[1, 2]}
+              gl={{ antialias: true, alpha: false }}
+              camera={{ fov: 38, near: 0.1, far: 20, position: [0, 0.1, 3.2] }}
+              onCreated={({ gl }) => gl.setClearColor('#0d1219')}
+            >
+              <ambientLight intensity={0.75} />
+              <directionalLight position={[2.5, 4, 3]} intensity={1.5} castShadow />
+              <directionalLight position={[-3, 2, -2.5]} intensity={0.45} color="#7fb3ff" />
+              <group position={[0, -0.9, 0]}>
+                <CharacterMesh appearance={look} animation="idle" />
+              </group>
+              <mesh rotation-x={-Math.PI / 2} receiveShadow>
+                <circleGeometry args={[0.85, 48]} />
+                <meshStandardMaterial color="#161d29" roughness={0.9} />
+              </mesh>
+            </Canvas>
           </div>
         </div>
       </div>
