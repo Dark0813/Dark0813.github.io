@@ -100,6 +100,7 @@ authRouter.post(
     res.json({
       ok: true,
       message: 'If that email exists, a reset link has been sent.',
+      // Exposed only for local development without SMTP; null in production.
       devResetToken: result.token,
     });
   }),

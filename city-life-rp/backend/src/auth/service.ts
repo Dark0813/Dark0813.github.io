@@ -191,7 +191,10 @@ export async function requestPasswordReset(email: string) {
     where: { id: user.id },
     data: { resetToken: createHash('sha256').update(token).digest('hex'), resetTokenExpiry: new Date(Date.now() + 30 * 60_000) },
   });
-  return { token: config.smtpConfigured ? null : token };
+  // Never hand the reset token back outside local development: with no SMTP
+  // configured that token would let any caller reset any account, including
+  // the bootstrap administrator.
+  return { token: config.isDevelopment && !config.smtpConfigured ? token : null };
 }
 
 export async function resetPassword(token: string, newPassword: string) {
