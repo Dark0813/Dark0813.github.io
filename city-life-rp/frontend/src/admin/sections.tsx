@@ -508,6 +508,22 @@ export function EconomySection() {
 
   const rows = useMemo(() => (ledger.data?.rows ?? []).filter((row) => (type ? row.type === type : true)), [ledger.data, type]);
 
+  const accountId = form.accountId.trim();
+  const reason = form.reason.trim();
+  const amount = Number(form.amount);
+  const accountIdValid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId);
+  const amountValid = Number.isInteger(amount) && amount !== 0 && Math.abs(amount) <= 2_000_000;
+  const reasonValid = reason.length >= 3 && reason.length <= 300;
+  const canAdjust = accountIdValid && amountValid && reasonValid;
+  const touchable = form.accountId.length > 0 || form.reason.length > 0 || form.amount !== 1000;
+  const adjustHint = !accountIdValid
+    ? 'Account id must be the account UUID from the player detail.'
+    : !amountValid
+      ? 'Amount must be a non-zero whole number between -2,000,000 and 2,000,000.'
+      : !reasonValid
+        ? 'Reason must be 3–300 characters.'
+        : null;
+
   return (
     <Section
       title="Economy"
@@ -556,9 +572,9 @@ export function EconomySection() {
           <button
             type="button"
             className="btn btn-primary px-3 py-1.5 text-xs"
-            disabled={action.busy || !form.accountId || form.reason.trim().length < 3}
+            disabled={action.busy || !canAdjust}
             onClick={async () => {
-              const ok = await action.run(() => api.admin.adjust({ accountId: form.accountId, target: form.target, amount: Number(form.amount), reason: form.reason }));
+              const ok = await action.run(() => api.admin.adjust({ accountId, target: form.target, amount, reason }));
               if (ok) {
                 await Promise.all([ledger.reload(), overview.reload()]);
                 setForm({ ...form, reason: '' });
@@ -569,6 +585,7 @@ export function EconomySection() {
           </button>
         </div>
         {action.error && <p className="mt-1 text-[11px] text-red-300">{action.error}</p>}
+        {!action.error && adjustHint && touchable && <p className="mt-1 text-[11px] text-amber-300/90">{adjustHint}</p>}
       </div>
 
       <div className="mt-4">
