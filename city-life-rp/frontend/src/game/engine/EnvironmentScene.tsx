@@ -111,8 +111,8 @@ export function EnvironmentScene() {
         position={[80, 120, 40]}
         intensity={2}
         castShadow={settings.shadows}
-        shadow-mapSize-width={settings.preset === 'ultra' ? 2048 : 1024}
-        shadow-mapSize-height={settings.preset === 'ultra' ? 2048 : 1024}
+        shadow-mapSize-width={settings.preset === 'ultra' || settings.preset === 'high' ? 2048 : 1024}
+        shadow-mapSize-height={settings.preset === 'ultra' || settings.preset === 'high' ? 2048 : 1024}
         shadow-camera-left={-70}
         shadow-camera-right={70}
         shadow-camera-top={70}

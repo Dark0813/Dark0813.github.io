@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { getCityLayout } from '@city/shared';
 import { useSettings } from '../../stores/settingsStore';
 
@@ -38,6 +39,11 @@ const trafficTyre = new THREE.MeshStandardMaterial({ color: '#15181d', roughness
 const trafficHead = new THREE.MeshStandardMaterial({ color: '#fff3d0', emissive: '#ffe9b0', emissiveIntensity: 1.6, toneMapped: false });
 const trafficTail = new THREE.MeshStandardMaterial({ color: '#7a1414', emissive: '#ff2020', emissiveIntensity: 0.7, toneMapped: false });
 const pedSkin = new THREE.MeshStandardMaterial({ color: '#c9a48b', roughness: 0.8 });
+
+/** Shared rounded shells so ambient cars read as vehicles, not crates. */
+const trafficBodyGeo = new RoundedBoxGeometry(1.9, 0.62, 4.3, 2, 0.16);
+const trafficCabinGeo = new RoundedBoxGeometry(1.65, 0.55, 2.1, 2, 0.14);
+const trafficRoofGeo = new RoundedBoxGeometry(1.55, 0.07, 1.9, 2, 0.03);
 
 /** Client-side ambience only: the server does not simulate these actors. */
 export function Traffic() {
@@ -143,18 +149,12 @@ export function Traffic() {
             carRefs.current[index] = el;
           }}
         >
-          <mesh castShadow position={[0, 0.35, 0]} material={paint(car.color)}>
-            <boxGeometry args={[1.9, 0.62, 4.3]} />
-          </mesh>
-          <mesh castShadow position={[0, 0.78, -0.1]} material={trafficGlass}>
-            <boxGeometry args={[1.65, 0.55, 2.1]} />
-          </mesh>
-          <mesh position={[0, 1.02, -0.1]} material={paint(car.color)}>
-            <boxGeometry args={[1.55, 0.07, 1.9]} />
-          </mesh>
+          <mesh castShadow position={[0, 0.35, 0]} geometry={trafficBodyGeo} material={paint(car.color)} />
+          <mesh castShadow position={[0, 0.78, -0.1]} geometry={trafficCabinGeo} material={trafficGlass} />
+          <mesh position={[0, 1.02, -0.1]} geometry={trafficRoofGeo} material={paint(car.color)} />
           {[[-0.8, 1.4], [0.8, 1.4], [-0.8, -1.4], [0.8, -1.4]].map(([x, z], wheelIndex) => (
             <mesh key={wheelIndex} position={[x, 0.02, z]} rotation={[0, 0, Math.PI / 2]} material={trafficTyre}>
-              <cylinderGeometry args={[0.32, 0.32, 0.24, 12]} />
+              <cylinderGeometry args={[0.32, 0.32, 0.24, 16]} />
             </mesh>
           ))}
           <mesh position={[0, 0.5, 2.16]} material={trafficHead}>
@@ -174,10 +174,10 @@ export function Traffic() {
           }}
         >
           <mesh castShadow position={[0, 0.55, 0]} material={paint(ped.color)}>
-            <capsuleGeometry args={[0.19, 0.6, 3, 6]} />
+            <capsuleGeometry args={[0.19, 0.6, 4, 8]} />
           </mesh>
           <mesh castShadow position={[0, 0.62, 0]} material={pedSkin}>
-            <sphereGeometry args={[0.16, 8, 8]} />
+            <sphereGeometry args={[0.16, 12, 10]} />
           </mesh>
         </group>
       ))}

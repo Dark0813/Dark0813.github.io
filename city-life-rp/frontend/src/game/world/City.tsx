@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ROAD_WIDTH, getCityLayout, type BuildingDef, type CityLayout } from '@city/shared';
 import { asphaltTexture, facadeTexture, grassTexture, plazaTexture, poiLabelTexture, roofTexture, sidewalkTexture, signTexture } from './textures';
 import { envState } from '../../stores/worldStore';
@@ -16,6 +17,44 @@ function roofMaterial(): THREE.MeshStandardMaterial {
 }
 
 const PARK_KINDS = new Set(['PARK', 'PLAZA']);
+
+/**
+ * Architectural trim (plinth, parapet, corner mullions) is merged into one geometry
+ * per building: it hides with the parent building and costs a single draw call.
+ */
+const trimStone = new THREE.MeshStandardMaterial({ color: '#8e9296', roughness: 0.92 });
+const trimPlinth = new THREE.MeshStandardMaterial({ color: '#5f646a', roughness: 0.95 });
+const trimHvac = new THREE.MeshStandardMaterial({ color: '#9aa2aa', roughness: 0.7, metalness: 0.35 });
+
+function boxAt(w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  return new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+}
+
+function buildingTrim(building: BuildingDef): {
+  base: THREE.BufferGeometry | null;
+  shell: THREE.BufferGeometry | null;
+  units: THREE.BufferGeometry | null;
+} {
+  const { width: w, depth: d, height: h } = building;
+  const shellParts: THREE.BufferGeometry[] = [
+    boxAt(w, 0.55, 0.3, 0, h + 0.5, d / 2 - 0.15),
+    boxAt(w, 0.55, 0.3, 0, h + 0.5, -d / 2 + 0.15),
+    boxAt(0.3, 0.55, d, w / 2 - 0.15, h + 0.5, 0),
+    boxAt(0.3, 0.55, d, -w / 2 + 0.15, h + 0.5, 0),
+  ];
+  if (building.style === 'GLASS' && h > 12) {
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        shellParts.push(boxAt(0.26, h, 0.26, (sx * w) / 2, h / 2 + 0.22, (sz * d) / 2));
+      }
+    }
+  }
+  return {
+    base: mergeGeometries([boxAt(w + 0.4, 0.9, d + 0.4, 0, 0.67, 0)], false),
+    shell: mergeGeometries(shellParts, false),
+    units: h > 8 ? mergeGeometries([boxAt(w * 0.24, 1.1, d * 0.2, 0, h + 1.2, 0), boxAt(w * 0.12, 0.6, d * 0.12, w * 0.2, h + 0.95, 0)], false) : null,
+  };
+}
 
 interface InstanceTransform {
   position: [number, number, number];
@@ -82,6 +121,7 @@ function Building({ building }: { building: BuildingDef }) {
   const material = useRef<THREE.MeshStandardMaterial>(null);
   const isGlass = building.style === 'GLASS';
   const isHouse = building.style === 'HOUSE';
+  const trim = useMemo(() => buildingTrim(building), [building]);
 
   useFrame(() => {
     if (!material.current) return;
@@ -110,6 +150,11 @@ function Building({ building }: { building: BuildingDef }) {
       <mesh position={[0, building.height + 0.35, 0]} receiveShadow material={roof}>
         <boxGeometry args={[building.width * 1.02, 0.3, building.depth * 1.02]} />
       </mesh>
+
+      {/* plinth, parapet, corner mullions and roof plant (merged, one draw call each) */}
+      {trim.base && <mesh geometry={trim.base} material={trimPlinth} receiveShadow />}
+      {trim.shell && <mesh geometry={trim.shell} material={trimStone} receiveShadow />}
+      {trim.units && <mesh geometry={trim.units} material={trimHvac} castShadow receiveShadow />}
       {building.roof === 'ANTENNA' && (
         <>
           <mesh position={[0, building.height + 4, 0]} castShadow>
@@ -330,20 +375,28 @@ function StreetProps({ layout }: { layout: CityLayout }) {
   const frames = useMemo(() => layout.props.filter((p) => p.kind === 'BUS_STOP'), [layout]);
   const billboards = useMemo(() => layout.props.filter((p) => p.kind === 'BILLBOARD'), [layout]);
 
-  const trunkGeo = useMemo(() => new THREE.CylinderGeometry(0.18, 0.26, 3.2, 6), []);
-  const canopyGeo = useMemo(() => new THREE.IcosahedronGeometry(1.9, 0), []);
-  const poleGeo = useMemo(() => new THREE.CylinderGeometry(0.09, 0.12, 7, 6), []);
+  const trunkGeo = useMemo(() => new THREE.CylinderGeometry(0.16, 0.28, 3.2, 10), []);
+  const canopyGeo = useMemo(() => new THREE.IcosahedronGeometry(1.9, 1), []);
+  const canopyInnerGeo = useMemo(() => new THREE.IcosahedronGeometry(1.3, 1), []);
+  const poleGeo = useMemo(() => new THREE.CylinderGeometry(0.09, 0.12, 7, 10), []);
+  const lampBaseGeo = useMemo(() => new THREE.CylinderGeometry(0.22, 0.3, 0.5, 12), []);
+  const lampArmGeo = useMemo(() => new THREE.BoxGeometry(0.13, 0.13, 1.05), []);
+  const benchBackGeo = useMemo(() => new THREE.BoxGeometry(1.8, 0.5, 0.09), []);
+  const binLidGeo = useMemo(() => new THREE.CylinderGeometry(0.34, 0.34, 0.08, 16), []);
+  const fountainColumnGeo = useMemo(() => new THREE.CylinderGeometry(0.35, 0.62, 1.7, 16), []);
+  const fountainBowlGeo = useMemo(() => new THREE.CylinderGeometry(1.45, 1.15, 0.35, 28), []);
   const headGeo = useMemo(() => new THREE.BoxGeometry(0.9, 0.22, 0.42), []);
   const benchGeo = useMemo(() => new THREE.BoxGeometry(1.8, 0.16, 0.6), []);
   const benchLegGeo = useMemo(() => new THREE.BoxGeometry(0.12, 0.42, 0.5), []);
-  const binGeo = useMemo(() => new THREE.CylinderGeometry(0.32, 0.28, 0.9, 10), []);
-  const hydrantGeo = useMemo(() => new THREE.CylinderGeometry(0.16, 0.18, 0.75, 8), []);
+  const binGeo = useMemo(() => new THREE.CylinderGeometry(0.32, 0.28, 0.9, 16), []);
+  const hydrantGeo = useMemo(() => new THREE.CylinderGeometry(0.16, 0.18, 0.75, 12), []);
   const containerGeo = useMemo(() => new THREE.BoxGeometry(2.6, 2.6, 6.2), []);
-  const fountainBase = useMemo(() => new THREE.CylinderGeometry(3.4, 3.6, 0.7, 24), []);
-  const fountainWater = useMemo(() => new THREE.CylinderGeometry(3, 3, 0.12, 24), []);
+  const fountainBase = useMemo(() => new THREE.CylinderGeometry(3.4, 3.6, 0.7, 32), []);
+  const fountainWater = useMemo(() => new THREE.CylinderGeometry(3, 3, 0.12, 32), []);
 
   const trunkMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#5b4632', roughness: 1 }), []);
-  const canopyMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4a7a3d', roughness: 1 }), []);
+  // White base so the per-instance greens are not multiplied twice.
+  const canopyMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), []);
   const poleMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#3c4248', metalness: 0.5, roughness: 0.6 }), []);
   const lampMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#fff3d4', emissive: '#ffd79a', emissiveIntensity: 0.25, toneMapped: false }), []);
   const benchMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#7a5a3a', roughness: 0.9 }), []);
@@ -399,6 +452,39 @@ function StreetProps({ layout }: { layout: CityLayout }) {
       />
       <Instances geometry={fountainBase} material={concreteMat} transforms={fountains.map((f) => ({ position: [f.x, 0.55, f.z], scale: [f.scale, 1, f.scale] }))} castShadow />
       <Instances geometry={fountainWater} material={waterMat} transforms={fountains.map((f) => ({ position: [f.x, 0.94, f.z], scale: [f.scale, 1, f.scale] }))} />
+      <Instances geometry={fountainColumnGeo} material={concreteMat} transforms={fountains.map((f) => ({ position: [f.x, 1.6, f.z], scale: [f.scale, f.scale, f.scale] }))} castShadow />
+      <Instances geometry={fountainBowlGeo} material={concreteMat} transforms={fountains.map((f) => ({ position: [f.x, 2.55, f.z], scale: [f.scale, 1, f.scale] }))} castShadow />
+
+      {/* layered foliage: a second, lighter crown breaks up the single-blob silhouette */}
+      <Instances
+        geometry={canopyInnerGeo}
+        material={canopyMat}
+        transforms={trees.map((t) => ({
+          position: [t.x + 0.55, 4.8 * t.scale + 0.2, t.z - 0.4],
+          rotation: [0, t.rotationY + 1.1, 0],
+          scale: [t.scale * 0.85, t.scale * 0.95, t.scale * 0.85],
+          color: (Math.abs(t.x + t.z) % 2 === 0) ? '#5d8f45' : '#57853f',
+        }))}
+        castShadow
+      />
+
+      {/* lamp bases/arms and bench backrests turn the props into furniture rather than blocks */}
+      <Instances geometry={lampBaseGeo} material={poleMat} transforms={lights.map((l) => ({ position: [l.x, 0.42, l.z] }))} castShadow />
+      <Instances
+        geometry={lampArmGeo}
+        material={poleMat}
+        transforms={lights.map((l) => ({ position: [l.x + Math.cos(l.rotationY) * 0.5, 7.0, l.z + Math.sin(l.rotationY) * 0.5], rotation: [0, l.rotationY, 0] }))}
+      />
+      <Instances
+        geometry={benchBackGeo}
+        material={benchMat}
+        transforms={benches.map((b) => ({
+          position: [b.x - Math.sin(b.rotationY) * 0.26, 1.02, b.z - Math.cos(b.rotationY) * 0.26],
+          rotation: [0, b.rotationY, 0],
+        }))}
+        castShadow
+      />
+      <Instances geometry={binLidGeo} material={poleMat} transforms={bins.map((b) => ({ position: [b.x, 1.15, b.z] }))} />
 
       {cranes.map((c, i) => (
         <group key={`crane-${i}`} position={[c.x, 0, c.z]} rotation={[0, c.rotationY, 0]}>

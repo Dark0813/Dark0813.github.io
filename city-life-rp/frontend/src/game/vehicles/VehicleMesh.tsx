@@ -60,12 +60,12 @@ export function VehicleMesh({ vehicle, showLights, detailed = true }: Props) {
   // Geometry instances live outside JSX: RoundedBoxGeometry is not in the R3F JSX catalog.
   const geo = useMemo(
     () => ({
-      body: new RoundedBoxGeometry(size.w, size.h, size.l, 3, 0.16),
-      cabin: new RoundedBoxGeometry(size.cabin[0], size.cabin[1], size.cabin[2], 3, 0.12),
-      roof: new RoundedBoxGeometry(size.cabin[0] * 0.86, 0.08, size.cabin[2] * 0.82, 2, 0.04),
+      body: new RoundedBoxGeometry(size.w, size.h, size.l, detailed ? 5 : 3, 0.16),
+      cabin: new RoundedBoxGeometry(size.cabin[0], size.cabin[1], size.cabin[2], detailed ? 4 : 3, 0.12),
+      roof: new RoundedBoxGeometry(size.cabin[0] * 0.86, 0.08, size.cabin[2] * 0.82, 3, 0.04),
       cargo: new RoundedBoxGeometry(size.w, size.h * 1.45, size.l * 0.52, 2, 0.06),
     }),
-    [size],
+    [size, detailed],
   );
   const wheelY = 0.34;
   const lightOn = Boolean(showLights || vehicle.lights);
@@ -140,11 +140,22 @@ export function VehicleMesh({ vehicle, showLights, detailed = true }: Props) {
       ].map(([x, z], index) => (
         <group key={index} position={[x, wheelY, z]} rotation={[0, 0, Math.PI / 2]}>
           <mesh castShadow material={tyre}>
-            <cylinderGeometry args={[0.34, 0.34, 0.24, 16]} />
+            <cylinderGeometry args={[0.34, 0.34, 0.24, detailed ? 24 : 14]} />
           </mesh>
           <mesh position={[0, index % 2 === 0 ? 0.13 : -0.13, 0]} material={rim}>
-            <cylinderGeometry args={[0.21, 0.21, 0.04, 12]} />
+            <cylinderGeometry args={[0.21, 0.21, 0.04, detailed ? 20 : 12]} />
           </mesh>
+          {detailed && (
+            <>
+              {/* hub cap and brake disc */}
+              <mesh position={[0, index % 2 === 0 ? 0.152 : -0.152, 0]} material={rim}>
+                <cylinderGeometry args={[0.075, 0.075, 0.02, 12]} />
+              </mesh>
+              <mesh position={[0, index % 2 === 0 ? 0.1 : -0.1, 0]} material={trim}>
+                <cylinderGeometry args={[0.245, 0.245, 0.025, 18]} />
+              </mesh>
+            </>
+          )}
         </group>
       ))}
 
@@ -181,7 +192,33 @@ export function VehicleMesh({ vehicle, showLights, detailed = true }: Props) {
           </mesh>
           {/* exhaust */}
           <mesh position={[size.w * 0.3, 0.3, -size.l / 2 - 0.04]} rotation={[Math.PI / 2, 0, 0]} material={trim}>
-            <cylinderGeometry args={[0.06, 0.06, 0.16, 8]} />
+            <cylinderGeometry args={[0.06, 0.06, 0.16, 10]} />
+          </mesh>
+          {/* side skirts */}
+          <mesh position={[0, 0.36, 0]} material={trim}>
+            <boxGeometry args={[size.w + 0.05, 0.1, size.l * 0.6]} />
+          </mesh>
+          {/* window pillars on both flanks */}
+          {[-1, 1].map((side) => (
+            <group key={side}>
+              {[-1, 1].map((end) => (
+                <mesh
+                  key={end}
+                  position={[
+                    side * (size.w / 2 + 0.006),
+                    0.42 + size.h - 0.14 + size.cabin[1] / 2,
+                    size.cabinZ + end * size.cabin[2] * 0.44,
+                  ]}
+                  material={trim}
+                >
+                  <boxGeometry args={[0.02, size.cabin[1] * 0.9, 0.055]} />
+                </mesh>
+              ))}
+            </group>
+          ))}
+          {/* rear plate */}
+          <mesh position={[0, 0.52, -size.l / 2 - 0.1]} material={rim}>
+            <boxGeometry args={[0.44, 0.13, 0.02]} />
           </mesh>
         </>
       )}
